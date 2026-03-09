@@ -1,0 +1,53 @@
+PROCEDURE start()
+    value <- squareRoot(25)
+    DISPLAY(value)
+    DISPLAY("\n")
+    DISPLAY(factorial(value))
+    DISPLAY("\n")
+    DISPLAY(power(value,4))
+    DISPLAY("\n")
+END PROCEDURE
+ 
+
+
+PROCEDURE factorial(a)
+    IF a < 0 THEN 
+        RETURN 0
+    END IF
+    IF a == 0 THEN 
+        RETURN 1
+    ELSE
+        RETURN a * factorial(a - 1)
+    END IF
+
+END PROCEDURE
+
+
+
+PROCEDURE squareRoot(a)
+    tolerance <- 0.0000000001
+    guess <- a/2
+    REPEAT UNTIL (abs(((guess * guess) - a)) > tolerance)
+        guess <- (guess + a / guess) / 2
+    END REPEAT 
+    RETURN guess
+
+END PROCEDURE
+
+
+PROCEDURE abs(a)
+    IF a > 0 THEN 
+        RETURN a
+    ELSE
+        RETURN a * -1
+    END IF
+END PROCEDURE
+
+
+PROCEDURE power(num,x)
+    sum <- num
+    REPEAT x-1 TIMES  
+        sum <- sum * num
+    END REPEAT
+    RETURN sum
+END PROCEDURE

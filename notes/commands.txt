@@ -1,0 +1,82 @@
+Got it! Here’s a **complete, structured list of AP CSP pseudocode commands** with what they do, including procedures/functions, list operations, arithmetic, assignment, display, input, and control flow.
+
+---
+
+## **1. Assignment, Display, Input**
+
+| Command               | Description                                                                    |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `a ← expression`      | Assigns the result of `expression` to variable `a`.                            |
+| `DISPLAY(expression)` | Prints the value of `expression` to the console.                               |
+| `INPUT()`             | Prompts the user and returns the entered value. Can be assigned to a variable. |
+
+---
+
+## **2. Arithmetic Operators**
+
+| Operator       | Description                                            |
+| -------------- | ------------------------------------------------------ |
+| `+`            | Addition                                               |
+| `-`            | Subtraction                                            |
+| `*`            | Multiplication                                         |
+| `/`            | Division                                               |
+| `MOD`          | Modulus (remainder of division)                        |
+| `RANDOM(a, b)` | Returns a random integer between `a` and `b` inclusive |
+
+---
+
+## **3. Relational and Boolean Operators**
+
+| Operator | Description              |
+| -------- | ------------------------ |
+| `=`      | Equal to                 |
+| `≠`      | Not equal to             |
+| `<`      | Less than                |
+| `>`      | Greater than             |
+| `≤`      | Less than or equal to    |
+| `≥`      | Greater than or equal to |
+| `AND`    | Logical AND              |
+| `OR`     | Logical OR               |
+| `NOT`    | Logical NOT              |
+
+---
+
+## **4. Lists**
+
+myList ← [1, 2, 3, 4]
+
+| Command                   | Description                             |
+| ------------------------- | --------------------------------------- |
+| `aList ← []`              | Creates an empty list.                  |
+| `aList ← bList`           | Assigns a copy of `bList` to `aList`.   |
+| `aList[i]`                | Access element at index `i` (1-based).  |
+| `APPEND(aList, value)`    | Adds `value` to the end of `aList`.     |
+| `INSERT(aList, i, value)` | Inserts `value` at position `i`.        |
+| `REMOVE(aList, i)`        | Removes element at index `i`.           |
+| `LENGTH(aList)`           | Returns number of elements in the list. |
+
+---
+
+## **5. Procedures / Functions**
+
+PROCEDURE addTwoNumbers(a, b)
+    result ← a + b
+    RETURN result
+END PROCEDURE
+                               
+| PROCEDURE name(param
+| Command             s...)	Defines a procedure without returning a value.
+PROCEDURE name(params...) … RETURN(expression) … END PROCEDURE	Defines a procedure that returns a value.
+result ← name(args...)	Calls the procedure name with arguments and assigns the return value to result.
+
+## **6. Control Flow**
+
+| Command                                 | Description                                        |
+| --------------------------------------- | -------------------------------------------------- |
+| `IF condition THEN ... ELSE ... END IF` | Conditional execution of statements.               |
+| `REPEAT n TIMES ... END REPEAT`         | Loop executed `n` times.                           |
+| `REPEAT UNTIL condition ... END REPEAT`            | Loop executed until condition is true (post-test). |
+| `FOR EACH var IN list ... END FOR`      | Iterates over each element in a list.              |
+
+---
+

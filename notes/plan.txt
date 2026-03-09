@@ -1,0 +1,376 @@
+# Plan & step-by-step: build an AP CSP pseudocode interpreter in Go
+
+Nice — Go is a great choice (fast, good stdlib, GC so you don’t have to manually free memory). Below is a **complete checklist** of what to do plus a concrete step-by-step implementation plan and helpful notes for each step. I also include a **tiny working Go snippet** (assignment + `DISPLAY`) so you have a running starting point.
+
+---
+
+## Full checklist (high level)
+
+1. **Decide exact language subset** (which AP pseudocode constructs you’ll support).
+2. **Project skeleton** (`go mod init`, repo, README, tests folder).
+3. **Lexer / tokenizer** (tokens: identifiers, numbers, strings, keywords, symbols, arrow `←` / `<-`).
+4. **Parser → AST** (recursive descent; define AST node types).
+5. **Value system** (runtime `Value` type: Int, Bool, String, List, Procedure, Null).
+6. **Environment / memory** (stack of frames, symbol table).
+7. **Evaluator / interpreter** (walk AST and execute).
+8. **Control flow** (IF / ELSE / END IF, REPEAT / UNTIL, REPEAT n TIMES, FOR EACH).
+9. **Procedures / call stack** (frames for procedure calls; params).
+10. **Built-ins** (DISPLAY, INPUT, RANDOM, LENGTH, APPEND, etc.).
+11. **Lists & mutation** (represent lists as `[]Value` and provide list ops).
+12. **Error handling & diagnostic info** (line numbers, helpful messages).
+13. **REPL & file runner** (interactive mode + run `.psc` files).
+14. **Unit tests** (lexer, parser, eval; example programs).
+15. **Optional: bytecode VM or transpiler to Go** (if performance or portability matters).
+16. **Optional: debugger / stepper** (breakpoints, step, inspect env).
+17. **Documentation & examples** (sample AP pseudocode programs).
+18. **Packaging & distribution** (CLI flags, release binaries).
+
+---
+
+## Step-by-step with notes
+
+### Step 0 — choose the language subset (do this first)
+
+**Do:** list exactly what you want to support — e.g. `ASSIGN`, `DISPLAY`, arithmetic `+ - * / MOD`, `IF/ELSE/END IF`, `REPEAT n TIMES`, `REPEAT ... UNTIL`, `FOR EACH`, `PROCEDURE`, `APPEND`, `LENGTH`, `RANDOM`, `INPUT`.
+**Note:** start small (assign + display + arithmetic + IF) and iterate. AP pseudocode varies; pick what you actually want to run.
+
+---
+
+### Step 1 — project skeleton
+
+* `mkdir psc`
+* `cd psc && go mod init github.com/you/psc`
+* `cmd/psc/main.go` for CLI, `internal/` or `pkg/` for core.
+  **Note:** add `examples/` and `tests/` early.
+
+---
+
+### Step 2 — write a lexer (tokenizer)
+
+**Tasks**
+
+* Token types: `IDENT`, `NUMBER`, `STRING`, `KEYWORD`, `ARROW` (`←` or `<-`), `PLUS`, `MINUS`, `MULT`, `DIV`, `MOD`, `LPAREN`, `RPAREN`, `COMMA`, `EOF`, `NEWLINE`.
+* Handle string literals with quotes, comments (e.g., `//`), case-insensitive keywords.
+* Emit token position (line/column) for errors.
+
+**Helpful note:** a small hand-rolled lexer is simplest. Use `rune` scanning and `strings.Builder`. Keep keywords uppercased (`strings.ToUpper`) so grammar matching is case-insensitive.
+
+---
+
+### Step 3 — parser → AST
+
+**Design**
+
+* Use a *recursive descent* parser. AP pseudocode grammar is simple and works well with RD parser.
+* AST node interfaces:
+
+  * `Expr` (Eval returns `Value`)
+  * `Stmt` (Exec with `Env`)
+  * Concrete nodes: `NumberLiteral`, `StringLiteral`, `Variable`, `BinaryOp`, `CallExpr`, `AssignmentStmt`, `IfStmt`, `RepeatStmt`, `ProcedureDecl`, `CallStmt`, `DisplayStmt`.
+
+**Helpful note:** for expressions use precedence climbing (or Pratt parser) to correctly parse `1 + 2 * 3` vs `(1 + 2) * 3`.
+
+---
+
+### Step 4 — runtime value system
+
+**Implementation**
+
+```go
+type ValueType int
+const (
+    IntType ValueType = iota
+    BoolType
+    StringType
+    ListType
+    ProcType
+    NullType
+)
+
+type Value struct {
+    Type ValueType
+    Int  int64
+    Bool bool
+    Str  string
+    List []Value
+    Proc *Procedure
+}
+```
+
+**Note:** Because Go has a GC, store slices and maps as normal Go objects. No manual free required.
+
+---
+
+### Step 5 — environment & memory (scopes)
+
+**Design**
+
+* `Env` holds a stack of frames: `[]map[string]Value`.
+* `Get(name)`, `Set(name, val)` should respect most-recent frame (search from top to bottom) so procedure locals shadow globals.
+* On procedure call: `env.PushFrame()`; populate params; `env.PopFrame()` on return.
+
+**Helpful note:** keep each frame as `map[string]Value`. Keep a reference to global frame as `frames[0]`.
+
+---
+
+### Step 6 — evaluator (walk AST)
+
+**Tasks**
+
+* Implement `Eval(expr, env)` and `Exec(stmt, env)`.
+* Binary ops: `+ - * / MOD` (integers only), string concatenation if you want (e.g., `+` for strings).
+* Comparisons: `=`, `<`, `>`, `<=`, `>=`, `<>` (not equal).
+* Boolean ops: `AND`, `OR`, `NOT`.
+* Short-circuit `AND`/`OR` for boolean expressions.
+
+**Helpful note:** always return errors with token position so users see where it failed.
+
+---
+
+### Step 7 — control flow
+
+* Parse and implement `IF cond THEN ... ELSE ... END IF`.
+* Loops:
+
+  * `REPEAT n TIMES` (counter loop).
+  * `REPEAT ... UNTIL cond` (post-test loop).
+  * `FOR EACH x IN list` (iterate).
+* Implement `BREAK` and `CONTINUE` if you want.
+
+**Note:** Use an internal `control` signal (enum) to manage `break`/`continue`/`return` propagation out of nested execution.
+
+---
+
+### Step 8 — procedures & call semantics
+
+* `PROCEDURE name(params)` store AST node in global env as `ProcType`.
+* On call: push frame, bind params, execute procedure body.
+* Decide: do you want `RETURN`? AP pseudocode often uses procedures without returning; you can still implement return semantics.
+
+**Helpful note:** pass parameters by value (copy `Value`) to avoid unexpected mutation unless you want pass-by-reference.
+
+---
+
+### Step 9 — lists and built-ins
+
+* Represent lists as `[]Value`. Support operations: `APPEND(list, item)`, `REMOVE(list, indexOrValue)`, `INSERT(list, index, item)`, `LENGTH(list)`, indexing `list[i]`.
+* Built-ins to implement early: `DISPLAY(v)`, `INPUT(prompt)`, `RANDOM(a,b)`, `LENGTH`, `APPEND`.
+
+**Note:** decide error behavior for out-of-range indexing (runtime error with location).
+
+---
+
+### Step 10 — REPL & file runner
+
+* `psc run program.pseudo` executes file.
+* `psc repl` offers interactive input, multiline statements, command history.
+* Print helpful errors with line/col.
+
+---
+
+### Step 11 — testing
+
+* Write table-driven tests in Go for:
+
+  * Lexer (token sequences)
+  * Parser (AST shapes)
+  * Evaluator (program outputs, variable changes)
+* Add sample AP pseudocode files as fixtures.
+
+**Helpful note:** write regression tests for edge cases (string with quotes, nested IFs).
+
+---
+
+### Step 12 — error handling & diagnostics
+
+* Attach `Pos{Line,Col}` to tokens and AST nodes.
+* On runtime error include stack trace: procedure names + line numbers.
+* Provide helpful error messages (e.g., "Type error: cannot add STRING and INT (line 3)").
+
+---
+
+### Step 13 — optimization & future features
+
+* Optional: compile AST to bytecode and run a VM if performance matters.
+* Optional: transpile pseudocode to Go source for fastest path (but less interactive).
+* Optional: add source map if you do transpile.
+
+---
+
+## Minimal runnable Go starter (assignment + DISPLAY)
+
+This tiny program shows a minimal REPL that supports `x <- 5`, `x ← 5`, `DISPLAY x`, and `DISPLAY "hello"`.
+
+```go
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+)
+
+type ValueType int
+const (
+	IntType ValueType = iota
+	StringType
+	NullType
+)
+
+type Value struct {
+	Type ValueType
+	Int  int64
+	Str  string
+}
+
+func IntVal(i int64) Value { return Value{Type: IntType, Int: i} }
+func StrVal(s string) Value { return Value{Type: StringType, Str: s} }
+
+type Env struct {
+	frames []map[string]Value
+}
+
+func NewEnv() *Env { return &Env{frames: []map[string]Value{{}}} }
+
+func (e *Env) Set(name string, v Value) {
+	// set in top frame
+	e.frames[len(e.frames)-1][name] = v
+}
+
+func (e *Env) Get(name string) (Value, bool) {
+	for i := len(e.frames) - 1; i >= 0; i-- {
+		if v, ok := e.frames[i][name]; ok {
+			return v, true
+		}
+	}
+	return Value{}, false
+}
+
+func evalLine(env *Env, line string) error {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasPrefix(line, "//") {
+		return nil
+	}
+	upper := strings.ToUpper(line)
+	if strings.HasPrefix(upper, "DISPLAY ") {
+		expr := strings.TrimSpace(line[8:])
+		// string literal
+		if len(expr) >= 2 && expr[0] == '"' && expr[len(expr)-1] == '"' {
+			fmt.Println(expr[1 : len(expr)-1])
+			return nil
+		}
+		// number literal
+		if n, err := strconv.ParseInt(expr, 10, 64); err == nil {
+			fmt.Println(n)
+			return nil
+		}
+		// variable
+		if v, ok := env.Get(expr); ok {
+			switch v.Type {
+			case IntType:
+				fmt.Println(v.Int)
+			case StringType:
+				fmt.Println(v.Str)
+			default:
+				fmt.Println("<null>")
+			}
+			return nil
+		}
+		return fmt.Errorf("unknown expression: %s", expr)
+	}
+
+	// assignment: support "<-" and "←"
+	var parts []string
+	if strings.Contains(line, "<-") {
+		parts = strings.SplitN(line, "<-", 2)
+	} else if strings.Contains(line, "←") {
+		parts = strings.SplitN(line, "←", 2)
+	} else {
+		return fmt.Errorf("unknown statement: %s", line)
+	}
+	if len(parts) != 2 {
+		return fmt.Errorf("bad assignment: %s", line)
+	}
+	name := strings.TrimSpace(parts[0])
+	rhs := strings.TrimSpace(parts[1])
+
+	if n, err := strconv.ParseInt(rhs, 10, 64); err == nil {
+		env.Set(name, IntVal(n))
+		return nil
+	}
+	if len(rhs) >= 2 && rhs[0] == '"' && rhs[len(rhs)-1] == '"' {
+		env.Set(name, StrVal(rhs[1:len(rhs)-1]))
+		return nil
+	}
+	// assign from another variable
+	if v, ok := env.Get(rhs); ok {
+		env.Set(name, v)
+		return nil
+	}
+	return fmt.Errorf("can't parse RHS: %s", rhs)
+}
+
+func main() {
+	env := NewEnv()
+	fmt.Println("mini psc REPL (type 'exit')")
+	scanner := bufio.NewScanner(os.Stdin)
+	for {
+		fmt.Print("> ")
+		if !scanner.Scan() {
+			break
+		}
+		line := scanner.Text()
+		if strings.TrimSpace(line) == "exit" {
+			break
+		}
+		if err := evalLine(env, line); err != nil {
+			fmt.Println("Error:", err)
+		}
+	}
+}
+```
+
+**How to use:** save as `main.go`, `go run main.go`. Try:
+
+```
+> x <- 5
+> DISPLAY x
+5
+> DISPLAY "hello"
+hello
+```
+
+---
+
+## Helpful engineering notes & gotchas
+
+* **Start tiny.** Get assignment + display + numbers + variables working before parsing expressions or IFs.
+* **Keywords case:** accept `display`, `DISPLAY`, `Display`.
+* **Token positions:** include them early — debugging without line numbers is painful.
+* **Expression parsing:** use Pratt or precedence climbing for clean code.
+* **Unit tests:** write tests for lexer/parser before evaluator — easier to debug.
+* **Unicode arrow:** support both `←` and ASCII `<-` because users may paste either.
+* **Use Go’s GC:** store lists and strings as normal Go types — no manual free.
+* **Performance:** AST interpreter is fine for school projects; only consider VM/bytecode if you need speed.
+* **Error handling:** separate parse errors vs runtime errors; include stack trace in runtime errors.
+* **Design docs:** write a short grammar (EBNF) — it guides parser implementation.
+
+---
+
+## Suggested next concrete actions (pick one and run)
+
+1. Implement the **lexer** and tests next. (fast win)
+2. Implement the **AST node types** and a very small parser for assignment + display.
+3. Expand the mini REPL above to parse and evaluate arithmetic expressions (`+ - * / MOD`).
+
+---
+
+If you want, I can:
+
+* produce a **complete lexer** in Go next, OR
+* produce a **recursive-descent parser** skeleton that builds an AST, OR
+* expand the starter snippet into a more capable interpreter (arithmetic, IF, REPEAT).
+
+Which of those do you want me to code next? (I'll just pick one and deliver — ready to write code).
